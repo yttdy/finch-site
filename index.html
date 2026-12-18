@@ -169,6 +169,50 @@ footer{margin-top:64px;border-top:1px solid var(--line);padding:30px 0 44px;colo
   .ask-row{flex-direction:column}
   .ask-row .btn{justify-content:center}
 }
+/* country consent (temporary experiment) */
+.consent-backdrop{
+  position:fixed;inset:0;z-index:100;display:grid;place-items:center;
+  padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  background:rgba(7,27,56,.58);backdrop-filter:blur(8px);
+}
+.consent-backdrop[hidden]{display:none}
+.consent-card{
+  width:min(540px,100%);background:var(--card);color:var(--ink);
+  border:1px solid var(--line);border-radius:28px;padding:28px;
+  box-shadow:var(--shadow);max-height:calc(100dvh - 32px);overflow-y:auto;
+}
+.consent-card h2{font-size:clamp(1.55rem,5vw,2.1rem);font-weight:900;margin:14px 0 8px}
+.consent-card p{color:var(--muted)}
+.consent-card p + p{margin-top:10px}
+.consent-card strong{color:var(--ink)}
+.consent-ic{
+  width:58px;height:58px;border-radius:18px;display:grid;place-items:center;
+  background:rgba(10,166,166,.15);color:var(--teal-d);
+}
+@media (prefers-color-scheme:dark){.consent-ic{color:#5ee0d2}}
+.consent-ic svg{width:30px;height:30px}
+.consent-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.consent-actions .btn{flex:1;justify-content:center;white-space:nowrap}
+.consent-actions .btn[disabled]{opacity:.55;cursor:wait}
+.consent-result{
+  margin-top:20px;background:rgba(10,166,166,.12);
+  border:1px solid rgba(10,166,166,.4);border-radius:18px;padding:16px 18px;
+  font-weight:700;
+}
+.consent-result[hidden]{display:none}
+.consent-result .country{
+  display:block;font-family:"Cairo",sans-serif;font-weight:900;
+  font-size:1.7rem;line-height:1.4;color:var(--teal-d);
+}
+@media (prefers-color-scheme:dark){.consent-result .country{color:#5ee0d2}}
+.consent-close{width:100%;justify-content:center;margin-top:16px}
+.consent-close[hidden]{display:none}
+@media (max-width:480px){
+  .consent-card{padding:22px}
+  .consent-actions{flex-direction:column}
+  .consent-actions .btn{width:100%}
+}
+
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *{transition:none !important}
@@ -176,6 +220,23 @@ footer{margin-top:64px;border-top:1px solid var(--line);padding:30px 0 44px;colo
 </style>
 </head>
 <body>
+
+<div class="consent-backdrop" id="consentBackdrop">
+  <div class="consent-card" role="dialog" aria-modal="true" aria-labelledby="consentTitle" aria-describedby="consentDesc">
+    <div class="consent-ic" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+    </div>
+    <h2 id="consentTitle" tabindex="-1">قبل ما تدخل: الموقع بيقدر يعرف بلدك</h2>
+    <p id="consentDesc">إذا وافقت، بنعرف <strong>بلدك بس</strong> من عنوان الـ <span class="mono">IP</span> حق اتصال الإنترنت حقك — <strong>مو من موقع جوالك</strong>، وما بنطلب إذن موقع من المتصفح أو التطبيق.</p>
+    <p>ذي تجربة مؤقتة، وما ينحفظ شي: النتيجة تبين لك هنا بس، وتختفي إذا سكّرت الصفحة. وإذا رفضت، ما بنرسل أي طلب وما بنعرف بلدك.</p>
+    <div class="consent-actions" id="consentActions">
+      <button class="btn btn-main" id="consentAccept" type="button">أوافق، اعرف بلدي</button>
+      <button class="btn btn-ghost" id="consentDecline" type="button">لا، ما أبي</button>
+    </div>
+    <div class="consent-result" id="consentResult" role="status" aria-live="polite" hidden></div>
+    <button class="btn btn-main consent-close" id="consentClose" type="button" hidden>تمام، كمّل للموقع</button>
+  </div>
+</div>
 
 <nav>
   <div class="wrap nav-in">
@@ -563,6 +624,102 @@ footer{margin-top:64px;border-top:1px solid var(--line);padding:30px 0 44px;colo
   });
   document.getElementById("gameReset").addEventListener("click", newGame);
   newGame();
+})();
+
+/* country consent — temporary experiment.
+   Nothing is fetched until the visitor accepts, and nothing is stored:
+   the country is looked up from the IP address of the internet
+   connection (no phone/browser location permission) and shown only here. */
+(function(){
+  "use strict";
+  var backdrop = document.getElementById("consentBackdrop");
+  var title = document.getElementById("consentTitle");
+  var actions = document.getElementById("consentActions");
+  var acceptBtn = document.getElementById("consentAccept");
+  var declineBtn = document.getElementById("consentDecline");
+  var result = document.getElementById("consentResult");
+  var closeBtn = document.getElementById("consentClose");
+  var decided = false;
+
+  document.body.style.overflow = "hidden";
+  title.focus();
+
+  function finish(html){
+    decided = true;
+    result.innerHTML = html;
+    result.hidden = false;
+    actions.hidden = true;
+    closeBtn.hidden = false;
+    closeBtn.focus();
+  }
+  function close(){
+    backdrop.hidden = true;
+    document.body.style.overflow = "";
+  }
+  closeBtn.addEventListener("click", close);
+  document.addEventListener("keydown", function(e){
+    if (e.key !== "Escape" || backdrop.hidden) return;
+    if (decided) close(); else decline();
+  });
+
+  function decline(){
+    if (decided) return;
+    finish("تمام، على راحتك. ما عرفنا بلدك، وما أرسلنا أي طلب أصلًا.");
+  }
+  declineBtn.addEventListener("click", decline);
+
+  function countryName(code, fallback){
+    try {
+      var name = new Intl.DisplayNames(["ar"], { type: "region" }).of(code);
+      if (name) return name;
+    } catch (err) { /* fall through to the API's name */ }
+    return fallback || code;
+  }
+  function fetchJson(url){
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 8000) : null;
+    return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+      .then(function(r){
+        if (timer) clearTimeout(timer);
+        if (!r.ok) throw new Error("bad response");
+        return r.json();
+      });
+  }
+  function lookup(){
+    return fetchJson("https://ipwho.is/").then(function(d){
+      if (!d || d.success === false || !d.country_code) throw new Error("no country");
+      return { code: d.country_code, name: d.country };
+    }).catch(function(){
+      return fetchJson("https://ipapi.co/json/").then(function(d){
+        if (!d || !d.country_code) throw new Error("no country");
+        return { code: d.country_code, name: d.country_name };
+      });
+    });
+  }
+
+  acceptBtn.addEventListener("click", function(){
+    if (decided) return;
+    acceptBtn.disabled = true;
+    declineBtn.disabled = true;
+    acceptBtn.textContent = "جاري معرفة بلدك…";
+    result.textContent = "نسأل اتصال الإنترنت حقك عن البلد، بدون أي إذن موقع من جوالك…";
+    result.hidden = false;
+    lookup().then(function(c){
+      var name = countryName(c.code, c.name);
+      var span = document.createElement("span");
+      span.className = "country";
+      span.textContent = name;
+      result.textContent = "بلدك من الـ IP هو:";
+      result.appendChild(span);
+      result.appendChild(document.createTextNode("شفت؟ عرفناه من الإنترنت بس، بدون ما نطلب موقع جوالك. وذي النتيجة ما انحفظت عندنا."));
+      decided = true;
+      actions.hidden = true;
+      closeBtn.hidden = false;
+      closeBtn.focus();
+    }).catch(function(){
+      finish("ما قدرنا نعرف بلدك الحين — يمكن الاتصال أو الخدمة ما ردّت. ما انحفظ شي، وتقدر تكمّل للموقع عادي.");
+    });
+  });
 })();
 </script>
 </body>
